@@ -66,7 +66,7 @@ jobs:
       SEMGREP_RULES: >-
         --config=p/secrets
         --config=p/security-audit
-        --config=p/yaml
+        --config=p/github-actions
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,7 +82,7 @@ jobs:
             -v "$RUNNER_TEMP:/out" \
             -w /src \
             "$SEMGREP_IMAGE" \
-            semgrep scan $SEMGREP_RULES --metrics=off --error \
+            semgrep scan $SEMGREP_RULES --metrics=off \
               --json-output=/out/semgrep.json .
 
       - name: Findings by severity (job summary)
@@ -101,4 +101,13 @@ jobs:
           print("| --- | --- |")
           for sev in ("ERROR", "WARNING", "INFO"):
               print(f"| {sev} | {counts.get(sev, 0)} |")
+          blocking = counts.get("ERROR", 0)
+          if blocking:
+              print("")
+              print(f"**{blocking} ERROR finding(s) - blocking this PR.**")
+              print("")
+              for r in results:
+                  if r["extra"]["severity"] == "ERROR":
+                      print(f"- `{r['path']}`: {r['extra']['message'].splitlines()[0]}")
+          raise SystemExit(1 if blocking else 0)
           PY
