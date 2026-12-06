@@ -1,0 +1,16 @@
+title: Registry Run Key Persistence
+id: 8f36ed86-7a06-4500-ae37-86b5fc3d81f3
+status: experimental
+description: Detects persistence via registry Run keys.
+references:
+  - https://attack.mitre.org/techniques/T1547/001/
+logsource:
+  category: registry_set
+  product: windows
+detection:
+  selection:
+    TargetObject|contains:
+      - 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+      - 'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+  condition: selection
+level: high
