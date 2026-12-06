@@ -1,0 +1,15 @@
+title: Powershell EncodedCommand Download
+id: f871b12a-fed9-46fd-827f-4c4ecbdb6fd7
+status: experimental
+description: Detects powershell invocation with EncodedCommand, a common download cradle.
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    Image|endswith:
+      - '\powershell.exe'
+      - '\pwsh.exe'
+    CommandLine|contains: 'EncodedCommand'
+  condition: selection
+level: high
