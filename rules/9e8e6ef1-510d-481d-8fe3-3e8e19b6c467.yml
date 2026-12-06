@@ -1,0 +1,13 @@
+title: Generic Suspicious Command
+id: d05e06d4-8ae4-40f6-a06b-aca72405e6ed
+status: experimental
+description: Auto-generated Sigma rule from baseline template engine.
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    CommandLine|contains:
+      - 'suspicious_indicator'
+  condition: selection
+level: medium
