@@ -1,0 +1,104 @@
+name: Detection validation
+
+# Every rule DaaS opens a PR for is checked here before a human looks at it.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sigma:
+    name: Sigma rules (schema · metadata)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install --no-cache-dir pyyaml==6.0.2
+
+      - name: Validate every rule in rules/
+        run: |
+          python - <<'PY'
+          import pathlib, sys, yaml
+
+          REQUIRED = ("title", "logsource", "detection")
+          rules = sorted(pathlib.Path("rules").glob("*.yml")) if pathlib.Path("rules").is_dir() else []
+          if not rules:
+              print("No rules/ directory or no rules yet — nothing to validate.")
+              sys.exit(0)
+
+          failures = []
+          for path in rules:
+              try:
+                  doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+              except yaml.YAMLError as exc:
+                  failures.append(f"{path}: not valid YAML - {exc}")
+                  continue
+              if not isinstance(doc, dict):
+                  failures.append(f"{path}: top level must be a mapping")
+                  continue
+              for key in REQUIRED:
+                  if key not in doc:
+                      failures.append(f"{path}: missing required key '{key}'")
+              if not str(doc.get("title", "")).strip():
+                  failures.append(f"{path}: title is empty")
+
+          print(f"Checked {len(rules)} rule(s)")
+          for f in failures:
+              print("FAIL:", f)
+          sys.exit(1 if failures else 0)
+          PY
+
+  semgrep:
+    name: Semgrep (SAST · secrets)
+    runs-on: ubuntu-latest
+    env:
+      # Pinned, matching the product repo's CI — no floating :latest.
+      SEMGREP_IMAGE: semgrep/semgrep:1.187.0
+      # OSS registry rulesets scanned locally: no SEMGREP_APP_TOKEN, no account.
+      SEMGREP_RULES: >-
+        --config=p/secrets
+        --config=p/security-audit
+        --config=p/yaml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pull Semgrep image (pinned)
+        run: docker pull "$SEMGREP_IMAGE"
+
+      - name: Semgrep scan
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" \
+            -v "$RUNNER_TEMP:/out" \
+            -w /src \
+            "$SEMGREP_IMAGE" \
+            semgrep scan $SEMGREP_RULES --metrics=off --error \
+              --json-output=/out/semgrep.json .
+
+      - name: Findings by severity (job summary)
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import collections, json, os, pathlib
+          p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "semgrep.json"
+          if not p.exists():
+              print("### Semgrep\n\nNo report produced.")
+              raise SystemExit(0)
+          results = json.loads(p.read_text())["results"]
+          counts = collections.Counter(r["extra"]["severity"] for r in results)
+          print("### Semgrep findings\n")
+          print("| Severity | Count |")
+          print("| --- | --- |")
+          for sev in ("ERROR", "WARNING", "INFO"):
+              print(f"| {sev} | {counts.get(sev, 0)} |")
+          PY
