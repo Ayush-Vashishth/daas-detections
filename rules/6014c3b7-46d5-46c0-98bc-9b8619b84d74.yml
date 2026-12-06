@@ -1,0 +1,19 @@
+title: Suspicious LSASS Memory Access
+id: 98c0a336-1066-4054-a063-5506ba53a1ce
+status: experimental
+description: Detects attempts to access lsass.exe, often associated with credential dumping.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+logsource:
+  category: process_access
+  product: windows
+detection:
+  selection:
+    TargetImage|endswith: '\lsass.exe'
+  filter:
+    IntegrityLevel: System
+  condition: selection and not filter
+fields:
+  - TargetImage
+  - SourceImage
+level: critical
